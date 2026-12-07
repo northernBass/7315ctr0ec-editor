@@ -282,7 +282,10 @@ export default function Dashboard() {
     else await doExportDocx(ms, chapters);
   }
 
-  const active = manuscripts.filter((m) => !m.deleted_at);
+  // Most recently modified first. The API returns this order too, but in-place
+  // updates (edit modal, restore) change updated_at without refetching.
+  const byRecent = (a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
+  const active = manuscripts.filter((m) => !m.deleted_at).sort(byRecent);
   const trashed = manuscripts.filter((m) => m.deleted_at);
 
   async function handleLogout() {

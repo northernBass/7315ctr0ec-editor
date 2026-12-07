@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAuth(req); if (denied) return denied;
   const { id } = await params;
-  const fields = pick(await req.json(), MANUSCRIPT_FIELDS);
+  const fields = { ...pick(await req.json(), MANUSCRIPT_FIELDS), updated_at: new Date().toISOString() };
   const { data, error } = await supabaseAdmin
     .from("manuscripts")
     .update(fields)

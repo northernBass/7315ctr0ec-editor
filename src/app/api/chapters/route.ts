@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireAuth, pick, dbError } from "@/lib/auth";
+import { touchManuscript } from "@/lib/touchManuscript";
 
 const CHAPTER_CREATE_FIELDS = ["title", "content", "position", "deleted_at", "manuscript_id"];
 
@@ -39,5 +40,6 @@ export async function POST(req: NextRequest) {
     .select()
     .single();
   if (error) return dbError(error);
+  await touchManuscript(data?.manuscript_id);
   return NextResponse.json({ data });
 }
