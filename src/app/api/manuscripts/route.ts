@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireAuth, pick, dbError } from "@/lib/auth";
 
-const MANUSCRIPT_FIELDS = ["title", "author", "cover_url", "status", "deleted_at"];
+const MANUSCRIPT_FIELDS = ["title", "author", "series", "series_number", "cover_url", "status", "deleted_at"];
 
 export async function GET(req: NextRequest) {
   const denied = await requireAuth(req); if (denied) return denied;

@@ -4,12 +4,18 @@ import { requireAuth, pick, dbError } from "@/lib/auth";
 
 const CHAPTER_CREATE_FIELDS = ["title", "content", "position", "deleted_at", "manuscript_id"];
 
+// The `select` value is passed straight to PostgREST, whose syntax can embed
+// related tables (e.g. "*,manuscripts(*)"). Never forward raw user input —
+// add any new projection here explicitly.
+const ALLOWED_SELECTS = new Set(["*", "content"]);
+
 export async function GET(req: NextRequest) {
   const denied = await requireAuth(req); if (denied) return denied;
   const { searchParams } = new URL(req.url);
   const manuscriptId = searchParams.get("manuscript_id");
   const activeOnly = searchParams.get("active") === "true";
-  const selectFields = searchParams.get("select") || "*";
+  const requestedSelect = searchParams.get("select") || "*";
+  const selectFields = ALLOWED_SELECTS.has(requestedSelect) ? requestedSelect : "*";
 
   let query = supabaseAdmin
     .from("chapters")

@@ -8,6 +8,18 @@ import { useRouter } from "next/navigation";
 
 const DAILY_GOAL = 1000;
 
+// Parse stored HTML *inertly*. DOMParser builds a detached document that never
+// runs scripts and never fetches subresources; assigning to .innerHTML does not
+// run <script>, but an <img onerror> still fires even on a detached element.
+function parseHtml(html) {
+  return new DOMParser().parseFromString(html || "", "text/html").body;
+}
+
+function countWords(html) {
+  const text = (parseHtml(html).textContent || "").trim();
+  return text === "" ? 0 : text.split(/\s+/).length;
+}
+
 // Save-status → color. Red means your work is NOT saved.
 function saveStatusColor(status) {
   if (status === "SYNCED") return "var(--green-ok)";
@@ -85,8 +97,7 @@ function exportMarkdown(chapters) {
 }
 
 function htmlToDocxParagraphs(html) {
-  const div = document.createElement("div");
-  div.innerHTML = html;
+  const div = parseHtml(html);
   const paragraphs = [];
   function nodeToRuns(node) {
     const runs = [];
@@ -336,11 +347,7 @@ function TimelineCard({ chapter, index, tlData, onTlChange, onDragStart, onDragO
   const data = tlData || { summary: "", notes: "", tags: [] };
 
   function wordCount(html) {
-    if (!html) return 0;
-    const div = document.createElement("div");
-    div.innerHTML = html;
-    const text = div.textContent || "";
-    return text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+    return countWords(html);
   }
 
   return (
@@ -408,11 +415,7 @@ function StatisticsView({ chapters }) {
   }, []);
 
   function wordCount(html) {
-    if (!html) return 0;
-    const div = document.createElement("div");
-    div.innerHTML = html;
-    const text = div.textContent || "";
-    return text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+    return countWords(html);
   }
 
   const data = chapters.map((ch, i) => ({
@@ -754,12 +757,7 @@ export default function App({ manuscriptId }) {
   const activeChapter = activeChapters.find((c) => c.id === activeView?.id);
   const activeCharacter = activeCharacters.find((c) => c.id === activeView?.id) || trashedCharacters.find((c) => c.id === activeView?.id);
 
-  const totalWords = activeChapters.reduce((sum, c) => {
-    const div = document.createElement("div");
-    div.innerHTML = c.content || "";
-    const text = div.textContent || "";
-    return sum + (text.trim() === "" ? 0 : text.trim().split(/\s+/).length);
-  }, 0);
+  const totalWords = activeChapters.reduce((sum, c) => sum + countWords(c.content), 0);
 
   // ── LOAD ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -807,12 +805,7 @@ export default function App({ manuscriptId }) {
 
       // Compute load snapshot from loaded chapters so session delta starts at 0
       const live = chs?.filter((c) => !c.deleted_at) || [];
-      const loadTotal = live.reduce((sum, c) => {
-        const div = document.createElement("div");
-        div.innerHTML = c.content || "";
-        const text = div.textContent || "";
-        return sum + (text.trim() === "" ? 0 : text.trim().split(/\s+/).length);
-      }, 0);
+      const loadTotal = live.reduce((sum, c) => sum + countWords(c.content), 0);
       loadSnapshotRef.current = loadTotal;
       setTodayWords(todayBaseRef.current); // session delta is 0 at load
 

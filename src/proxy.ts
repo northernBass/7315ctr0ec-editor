@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { jwtSecret, tokenVersion } from "@/lib/env";
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Always allow login page and auth API
@@ -23,11 +24,19 @@ export async function middleware(req: NextRequest) {
     return unauthorized();
   }
 
+  let secret: Uint8Array;
   try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
+    secret = jwtSecret();
+  } catch (error) {
+    // Misconfigured environment: deny rather than verify against an empty key.
+    console.error(error);
+    return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
+  }
+
+  try {
     const { payload } = await jwtVerify(token, secret);
     // Revocation lever: bump TOKEN_VERSION in the env to invalidate all sessions.
-    if (payload.v !== (process.env.TOKEN_VERSION || "1")) return unauthorized();
+    if (payload.v !== tokenVersion()) return unauthorized();
     return NextResponse.next();
   } catch {
     return unauthorized();

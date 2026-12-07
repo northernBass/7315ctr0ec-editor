@@ -1,22 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { jwtSecret, tokenVersion } from "@/lib/env";
+
+const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 // Defense-in-depth: verify the auth JWT inside each API route, so a middleware
 // bypass (e.g. CVE-2025-29927) does not by itself grant database access.
-// Returns a 401 response to short-circuit the handler, or null when authorized.
+// Returns a response to short-circuit the handler, or null when authorized.
 export async function requireAuth(req: NextRequest): Promise<NextResponse | null> {
   const token = req.cookies.get("auth")?.value;
-  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!token) return unauthorized();
+
+  let secret: Uint8Array;
   try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
+    secret = jwtSecret();
+  } catch (error) {
+    // Misconfigured environment: fail closed, and make it loud in the logs
+    // rather than falling back to an empty key that verifies anything.
+    console.error(error);
+    return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
+  }
+
+  try {
     const { payload } = await jwtVerify(token, secret);
     // Revocation lever: bump TOKEN_VERSION in the env to invalidate all sessions.
-    if (payload.v !== (process.env.TOKEN_VERSION || "1")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (payload.v !== tokenVersion()) return unauthorized();
     return null;
   } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
   }
 }
 

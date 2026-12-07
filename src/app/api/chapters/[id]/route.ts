@@ -4,25 +4,27 @@ import { requireAuth, pick, dbError } from "@/lib/auth";
 
 const CHAPTER_UPDATE_FIELDS = ["title", "content", "position", "deleted_at"];
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAuth(req); if (denied) return denied;
+  const { id } = await params;
   const fields = pick(await req.json(), CHAPTER_UPDATE_FIELDS);
   const { data, error } = await supabaseAdmin
     .from("chapters")
     .update(fields)
-    .eq("id", params.id)
+    .eq("id", id)
     .select()
     .single();
   if (error) return dbError(error);
   return NextResponse.json({ data });
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAuth(req); if (denied) return denied;
+  const { id } = await params;
   const { error } = await supabaseAdmin
     .from("chapters")
     .delete()
-    .eq("id", params.id);
+    .eq("id", id);
   if (error) return dbError(error);
   return NextResponse.json({ ok: true });
 }

@@ -16,12 +16,18 @@ const STATUS_COLORS = {
 
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
+
+// Parse stored HTML *inertly*. DOMParser builds a detached document that never
+// runs scripts and never fetches subresources; assigning to .innerHTML does not
+// run <script>, but an <img onerror> still fires even on a detached element.
+function parseHtml(html?: string): HTMLElement {
+  return new DOMParser().parseFromString(html || "", "text/html").body;
+}
+
 function countWords(chapters: { content?: string }[]) {
   return chapters.reduce((sum, c) => {
-    const div = document.createElement("div");
-    div.innerHTML = c.content || "";
-    const text = div.textContent || "";
-    return sum + (text.trim() === "" ? 0 : text.trim().split(/\s+/).length);
+    const text = (parseHtml(c.content).textContent || "").trim();
+    return sum + (text === "" ? 0 : text.split(/\s+/).length);
   }, 0);
 }
 
@@ -55,7 +61,7 @@ async function doExportDocx(ms: { title: string }, chapters: { title: string; co
     const sections = [];
     chapters.forEach((ch, i) => {
       sections.push(new Paragraph({ text: ch.title, heading: HeadingLevel.HEADING_1 }));
-      const div = document.createElement("div"); div.innerHTML = ch.content || "";
+      const div = parseHtml(ch.content);
       div.childNodes.forEach((node) => {
         if (node.nodeType !== 1) return;
         const el = node as Element;

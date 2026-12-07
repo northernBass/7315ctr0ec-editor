@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SignJWT } from "jose";
 import { createHash, timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { jwtSecret, appPassword, tokenVersion } from "@/lib/env";
 
 const MAX_ATTEMPTS = 8;
 const WINDOW_MS = 15 * 60 * 1000; // rolling window for counting attempts
@@ -14,9 +15,15 @@ function constantTimeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb);
 }
 
+// Only headers set by Vercel's edge are trustworthy here. Vercel *appends* the
+// connecting IP to `x-forwarded-for`, so a client can prepend arbitrary values
+// and rotate them to get a fresh rate-limit bucket on every request — which
+// defeats the lockout entirely. `x-vercel-forwarded-for` and `x-real-ip` are
+// overwritten by the platform and cannot be spoofed by the caller.
 function clientIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  return fwd ? fwd.split(",")[0].trim() : "unknown";
+  const trusted =
+    req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-real-ip");
+  return trusted ? trusted.split(",")[0].trim() : "unknown";
 }
 
 // Every limiter helper FAILS OPEN: if the login_attempts table is missing or the
@@ -63,6 +70,17 @@ async function clearAttempts(ip: string): Promise<void> {
 }
 
 export async function POST(req: NextRequest) {
+  // Read config first: never issue a token signed with a missing/short secret.
+  let secret: Uint8Array;
+  let expected: string;
+  try {
+    secret = jwtSecret();
+    expected = appPassword();
+  } catch (error) {
+    console.error(error);
+    return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
+  }
+
   const ip = clientIp(req);
 
   const { locked, row } = await checkLock(ip);
@@ -71,7 +89,6 @@ export async function POST(req: NextRequest) {
   }
 
   const { password } = await req.json();
-  const expected = process.env.APP_PASSWORD ?? "";
 
   if (!password || !constantTimeEqual(String(password), expected)) {
     await recordFailure(ip, row);
@@ -81,8 +98,7 @@ export async function POST(req: NextRequest) {
 
   await clearAttempts(ip);
 
-  const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
-  const token = await new SignJWT({ auth: true, v: process.env.TOKEN_VERSION || "1" })
+  const token = await new SignJWT({ auth: true, v: tokenVersion() })
     .setProtectedHeader({ alg: "HS256" })
     .setExpirationTime("7d")
     .sign(secret);
